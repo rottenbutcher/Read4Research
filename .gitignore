@@ -20,3 +20,5 @@ artifacts/
 *.pem
 Thumbs.db
 desktop.ini
+# Local captures are not included in the text-only documentation.
+/docs/images/
