@@ -1,0 +1,44 @@
+using System.Text.Json.Nodes;
+using Read4Research.Core;
+
+var root = Path.Combine(Path.GetTempPath(), "Read4Research-tests-" + Guid.NewGuid().ToString("N"));
+var store = new LibraryStore(root); int count = 0;
+void Check(bool condition, string label) { if (!condition) throw new Exception("FAIL: " + label); Console.WriteLine("PASS: " + label); count++; }
+void Add(string id, int year, string importance) => store.Append("paper.add", new() { ["paper"] = new JsonObject { ["id"] = "U-" + id, ["title"] = id, ["year"] = year, ["importance"] = importance, ["status"] = "unread", ["versions"] = new JsonArray() } });
+string[] Order(string section) => store.Read().Members(section).Select(m => m.S("paperId")).ToArray();
+Check(store.Read().Chapters.Count==0&&store.Read().Sections.Count==0&&store.Read().Papers.Count==0,"fresh library has no examples or preset classification");
+store.Append("chapter.add",new(){["chapter"]=new JsonObject{["id"]="3",["title"]="Test section",["rank"]=0}});
+foreach(var id in new[]{"3.1","3.2","3.3"})store.Append("section.add",new(){["section"]=new JsonObject{["id"]=id,["chapter"]="3",["title"]=id,["rank"]=int.Parse(id[^1..])}});
+Add("old", 2001, "normal"); Add("new", 2025, "reference"); Add("unknown", 0, "core");
+foreach (var id in new[] { "new", "old", "unknown" }) store.Place("U-" + id, "3.1");
+store.SortSection("3.1", "year-asc"); Check(Order("3.1").SequenceEqual(new[] { "U-old", "U-new", "U-unknown" }), "oldest first; unknown last");
+store.SortSection("3.1", "year-desc"); Check(Order("3.1").SequenceEqual(new[] { "U-new", "U-old", "U-unknown" }), "newest first; unknown last");
+store.SortSection("3.1", "importance"); Check(Order("3.1").SequenceEqual(new[] { "U-unknown", "U-old", "U-new" }), "importance sorting");
+store.PatchPaper("U-new", new() { ["importance"] = "core" }); Check(Order("3.1")[0] == "U-new", "importance update changes every sorted view");
+store.Place("U-old", "3.2", "3.1", copy: true); Check(Order("3.1").Contains("U-old") && Order("3.2").Contains("U-old"), "Shift-copy retains source");
+store.Place("U-old", "3.3", "3.2"); Check(!Order("3.2").Contains("U-old") && Order("3.3").Contains("U-old"), "move removes only source placement");
+store.Place("U-old", "3.1", "3.3", "U-new"); Check(store.Read().Sections["3.1"].S("sortMode") == "importance", "automatic sort persists after drop");
+store.SortSection("3.1", "recommended"); store.Place("U-old", "3.1", before: "U-new"); Check(Order("3.1")[0] == "U-old", "manual drop-before order");
+store.MoveRank("U-old", "3.1", 1); Check(Order("3.1")[1] == "U-old", "reading order movement");
+store.PatchPaper("U-new", new() { ["status"] = "read", ["notes"] = "First note" }); store.PatchPaper("U-new", new() { ["notes"] = "Updated note" });
+var reopened = new LibraryStore(root); Check(J.Done(reopened.Read().Papers["U-new"]) && reopened.Read().Papers["U-new"].S("notes") == "Updated note", "records survive restart"); Check(reopened.History("U-new").Count == 2, "note edit history retained");
+var second = new LibraryStore(root + "-second"); Check(second.Restore(store.Backup()) > 0, "backup merge into same project"); Check(second.Read().Papers["U-new"].S("notes") == "Updated note", "backup reconstructs notes"); Check(second.Restore(store.Backup()) == 0, "backup merge is idempotent");
+second.PatchPaper("U-old", new() { ["notes"] = "From another PC" }); store.PatchPaper("U-new", new() { ["takeaway"] = "Local insight" }); store.Restore(second.Backup()); Check(store.Read().Papers["U-old"].S("notes") == "From another PC" && store.Read().Papers["U-new"].S("takeaway") == "Local insight", "independent PC edits merge");
+File.WriteAllText(Path.Combine(store.EventsPath, "incomplete.json"), "{"); Check(store.Read().Warnings.Count == 1 && store.Read().Papers.Count == 3, "partial sync file cannot discard valid records");
+bool rejected = false; try { store.ResolveFile("paper_all/../../secret.txt"); } catch { rejected = true; }
+Check(rejected, "path traversal rejected");
+var input = Path.Combine(root, "fixture.pdf"); File.WriteAllText(input, "fixture"); File.WriteAllText(Path.ChangeExtension(input, ".md"), "notes"); var v1 = store.ImportFiles(input, Path.ChangeExtension(input, ".md")); var v2 = store.ImportFiles(input, null);
+Check(Path.ChangeExtension(v1.S("pdf"), ".md") == v1.S("md"), "import retains PDF/MD basenames"); Check(v1.S("pdf") != v2.S("pdf"), "filename collision does not overwrite");
+Directory.CreateDirectory(Path.Combine(root, "images")); File.WriteAllBytes(Path.Combine(root, "images", "page.png"), new byte[] { 1, 2, 3 }); File.WriteAllText(Path.ChangeExtension(input, ".md"), "![page](images/page.png)");
+var withImage = store.ImportFiles(input, Path.ChangeExtension(input, ".md")); var importedText = File.ReadAllText(store.ResolveFile(withImage.S("md"))); var relative = importedText.Split('(')[1].Split(')')[0]; Check(File.ReadAllBytes(store.ResolveFile("paper_all/" + relative)).SequenceEqual(new byte[] { 1, 2, 3 }), "Markdown image dependencies copied with relative links");
+var added=store.AddChapter("New section");var subsection=store.AddSection(added,"New subsection");
+store.Append("chapter.patch",new(){["id"]=added,["patch"]=new JsonObject{["title"]="Renamed section"}});
+store.Place("U-new",subsection);
+store.Append("section.patch",new(){["id"]=subsection,["patch"]=new JsonObject{["title"]="Renamed subsection",["chapter"]="3"}});
+var hierarchy=new LibraryStore(root).Read();Check(hierarchy.Chapters[added].S("title")=="Renamed section","custom sections survive restart and rename");
+Check(hierarchy.SectionPath(hierarchy.Sections[subsection])=="Test section / Renamed subsection"&&hierarchy.Members(subsection).Any(m=>m.S("paperId")=="U-new"),"moving subsection preserves paper placements");
+second.Restore(store.Backup());Check(second.Read().Chapters.ContainsKey(added)&&second.Read().Sections[subsection].S("chapter")=="3","custom hierarchy survives backup merge");
+bool invalidParent=false;try{store.AddSection("missing","Invalid");}catch{invalidParent=true;}Check(invalidParent,"subsection requires existing parent");
+var legacyCatalog=new JsonObject{["chapters"]=new JsonArray(new JsonObject{["id"]="legacy",["title"]="Existing section"}),["sections"]=new JsonArray(new JsonObject{["id"]="legacy.1",["chapter"]="legacy",["title"]="Existing subsection"})};
+var legacy=new Library(legacyCatalog,[],[]);Check(legacy.OrderedChapters.Single().S("title")=="Existing section"&&legacy.OrderedSections.Single().S("id")=="legacy.1","legacy catalog hierarchy remains compatible");
+Console.WriteLine($"{count} checks passed. Isolated fixtures: {root}");

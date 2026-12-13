@@ -1,0 +1,12 @@
+* text=auto
+*.cs text eol=lf
+*.xaml text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.ps1 text eol=crlf
+*.ttf binary
+*.ico binary
+*.png binary
+# Preserve upstream license text, including its original whitespace.
+licenses/** -whitespace
+src/Read4Research.Desktop/Assets/Fonts/OFL.txt -whitespace
