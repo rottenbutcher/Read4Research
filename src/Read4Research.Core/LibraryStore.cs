@@ -87,7 +87,7 @@ public sealed class LibraryStore
     readonly object gate = new();
     readonly Dictionary<string, (long ticks, long length, JsonObject value)> cache = [];
     static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
-    static readonly HashSet<string> Fields = ["title", "author", "year", "doi", "type", "role", "contribution", "notes", "takeaway", "favorite", "status", "versions", "archived", "importance"];
+    static readonly HashSet<string> Fields = ["title", "author", "year", "doi", "type", "role", "contribution", "notes", "takeaway", "citationRole", "imageNotes", "favorite", "status", "versions", "archived", "importance"];
     public LibraryStore(string root)
     {
         Root = Path.GetFullPath(root); Directory.CreateDirectory(EventsPath); Directory.CreateDirectory(Path.Combine(Root, "paper_all"));
@@ -153,6 +153,19 @@ public sealed class LibraryStore
             foreach (var kv in patch)
             {
                 if (!Fields.Contains(kv.Key)) throw new InvalidDataException("지원하지 않는 항목입니다.");
+                if (kv.Key == "imageNotes")
+                {
+                    if (kv.Value is not JsonArray images) throw new InvalidDataException("이미지 메모 목록을 확인하세요.");
+                    var ids = new HashSet<string>();
+                    foreach (var item in images)
+                    {
+                        if (item is not JsonObject image || !Guid.TryParseExact(image.S("id"), "N", out _) || !ids.Add(image.S("id")) ||
+                            image.S("path") != "paper_all/_note_images/" + image.S("id") + ".png" ||
+                            image["caption"] is not JsonValue caption || !caption.TryGetValue<string>(out _))
+                            throw new InvalidDataException("이미지 메모의 파일과 설명을 확인하세요.");
+                        ResolveFile(image.S("path"));
+                    }
+                }
                 if (kv.Key == "importance" && kv.Value?.ToString() is not ("core" or "normal" or "reference")) throw new InvalidDataException("중요도를 확인하세요.");
                 if (kv.Key == "status" && kv.Value?.ToString() is not ("unread" or "reading" or "read" or "verified")) throw new InvalidDataException("읽기 상태를 확인하세요.");
                 if (kv.Key == "title" && string.IsNullOrWhiteSpace(kv.Value?.ToString())) throw new InvalidDataException("논문 제목이 필요합니다.");
@@ -186,6 +199,24 @@ public sealed class LibraryStore
         }
     }
     public void PatchPaper(string id, JsonObject patch) => Append("paper.patch", new() { ["id"] = id, ["patch"] = patch });
+    // Assets are immutable and retained when a note is removed, so history stays readable.
+    public JsonObject SaveNoteImage(byte[] png)
+    {
+        if (png.Length > 20 * 1024 * 1024 || png.Length < 8 || !png.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }))
+            throw new InvalidDataException("20MB 이하의 PNG 이미지를 사용하세요.");
+        var id = Guid.NewGuid().ToString("N");
+        var relative = "paper_all/_note_images/" + id + ".png";
+        var destination = ResolveFile(relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        var pending = destination + ".pending";
+        try
+        {
+            using (var stream = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { stream.Write(png); stream.Flush(true); }
+            File.Move(pending, destination);
+        }
+        finally { if (File.Exists(pending)) File.Delete(pending); }
+        return new JsonObject { ["id"] = id, ["path"] = relative, ["caption"] = "" };
+    }
     public string AddChapter(string title)
     {
         var id="C-"+Guid.NewGuid().ToString("N");
@@ -274,5 +305,5 @@ public sealed class LibraryStore
         }
         foreach (var e in pending) WriteEvent(e); return pending.Count;
     }
-    public List<JsonObject> History(string id) => Read().Events.Where(e => e.S("action") == "paper.patch" && e["data"].S("id") == id && e["data"]?["patch"] is JsonObject p && (p.ContainsKey("notes") || p.ContainsKey("takeaway") || p.ContainsKey("contribution"))).Reverse().ToList();
+    public List<JsonObject> History(string id) => Read().Events.Where(e => e.S("action") == "paper.patch" && e["data"].S("id") == id && e["data"]?["patch"] is JsonObject p && (p.ContainsKey("notes") || p.ContainsKey("takeaway") || p.ContainsKey("contribution") || p.ContainsKey("citationRole") || p.ContainsKey("imageNotes"))).Reverse().ToList();
 }

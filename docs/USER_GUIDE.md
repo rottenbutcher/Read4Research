@@ -6,7 +6,11 @@ C# / WPF로 만든 네이티브 앱입니다. 브라우저, 웹 서버, Python �
 
 ## 시작하기
 
-Windows 10 버전 2004 이상 또는 Windows 11, x64 기준입니다. 배포 폴더를 쓰기 가능한 위치에 풀고 `Read4Research.exe`를 실행하세요. .NET 런타임은 실행 파일에 포함됩니다. ARM64는 소스에서 별도로 빌드할 수 있으며 현재 배포 검증은 x64에서 수행했습니다.
+Windows 10 버전 2004 이상 또는 Windows 11, x64 기준입니다. [설치 파일](https://github.com/rottenbutcher/Read4Research/releases/latest/download/Read4Research-Setup-x64.exe)을 실행하고 시작 메뉴에서 Read4Research를 여세요. .NET 런타임은 실행 파일에 포함됩니다. 기본 설치 폴더는 `%LOCALAPPDATA%\Programs\Read4Research`이며 관리자 권한을 요구하지 않습니다. ARM64는 소스에서 별도로 빌드할 수 있으며 현재 배포 검증은 x64에서 수행했습니다.
+
+설치 없이 사용하려면 [ZIP](https://github.com/rottenbutcher/Read4Research/releases/latest/download/Read4Research-win-x64.zip)을 쓰기 가능한 위치에 풀고 `Read4Research.exe`를 실행하세요. OneDrive를 이용할 때는 이 방식이 편리합니다.
+
+업데이트할 때는 앱을 닫고 기존 앱 폴더에 설치하세요. 설치 프로그램은 `data`와 `paper_all`을 포함하지 않으며, 앱 제거 시에도 사용자 문헌과 기록을 지우지 않습니다.
 
 처음 실행하면 예시 문헌과 미리 지정된 분류가 없는 빈 서재가 열립니다. **분류 관리 → Section 추가 → Subsection 추가**로 구조를 만든 뒤 사용하세요. Section 이름 변경과 Subsection 이름 변경·상위 Section 이동도 지원합니다.
 
@@ -23,8 +27,16 @@ Windows 10 버전 2004 이상 또는 Windows 11, x64 기준입니다. 배포 폴
 - 직접 정한 순서에서는 다른 카드 앞에 놓아 순서를 조정합니다. 자동 정렬에서는 선택한 기준을 유지합니다.
 - 상세 창의 **섹션 배치** 체크박스로 여러 절에 배치할 수도 있습니다.
 - 읽기 순서 화면의 ↑ / ↓는 수동 순서를 바꾸며 해당 섹션을 직접 정한 순서로 전환합니다.
-- 핵심 contribution, 내가 이해한 요점, 읽기 메모를 별도로 저장합니다. 이전 수정본은 **이전 메모 기록**에서 볼 수 있습니다.
+- 핵심 contribution, 내가 이해한 요점, 내 논문에서의 역할, 읽기 메모를 별도로 저장합니다. 이전 수정본은 **이전 메모 기록**에서 볼 수 있습니다.
 - 서재 관리에서 섹션 추가, 기록 백업, 백업 기록 합치기를 할 수 있습니다.
+
+## 이미지 메모
+
+논문 상세의 읽기 메모 아래 **이미지 메모** 영역을 클릭하고 `Ctrl+V`를 누르거나 **이미지 붙여넣기** 버튼을 사용하세요. 캡처·복사한 그림을 여러 개 추가하고, 각 그림 아래에 설명과 쪽수·그림 번호를 기록할 수 있습니다. **이미지 파일 추가**도 지원합니다. 설명 칸에서는 일반 텍스트 붙여넣기도 그대로 사용할 수 있습니다.
+
+이미지와 설명은 자동 저장되며 다음 실행에도 유지됩니다. 이미지는 `paper_all/_note_images`에 PNG로 저장됩니다. **이전 메모 기록**에서 이전 설명과 삭제한 이미지 메모를 확인할 수 있도록 원본 이미지 파일은 유지합니다. JSON 기록 백업에는 설명과 이미지 경로만 포함되므로 다른 PC로 옮기거나 백업할 때 `paper_all`도 함께 복사하세요. 같은 논문의 이미지 메모 목록을 두 PC에서 동시에 수정하면 마지막 기록의 목록이 표시됩니다.
+
+이미지 파일은 20MB 이하를 지원하며, 매우 큰 이미지는 필요한 부분만 캡처해서 추가하세요.
 
 ## Markdown 변환
 
@@ -79,3 +91,7 @@ dotnet run --project src/Read4Research.Desktop/Read4Research.Desktop.csproj -- -
 ## 라이선스
 
 앱 소스: MIT. [Freesentation](https://github.com/Freesentation/freesentation): SIL OFL 1.1. PdfPig: Apache 2.0. 글꼴과 라이브러리 고지는 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) 및 `licenses`에 있습니다.
+
+## 내 논문에서의 역할
+
+논문 상세 화면에서 인용할 Section/Subsection, 뒷받침할 주장, 인용 목적(배경·방법·비교·한계), 근거 쪽수 또는 인용 문장 초안을 기록하세요. 이 항목은 자동 저장, 검색, 이전 메모 기록, 백업·동기화에 포함됩니다. 기존 읽기 메모와는 별도로 관리되며 내용을 자동으로 옮기거나 생성하지 않습니다.

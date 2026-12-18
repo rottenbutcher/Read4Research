@@ -41,4 +41,36 @@ second.Restore(store.Backup());Check(second.Read().Chapters.ContainsKey(added)&&
 bool invalidParent=false;try{store.AddSection("missing","Invalid");}catch{invalidParent=true;}Check(invalidParent,"subsection requires existing parent");
 var legacyCatalog=new JsonObject{["chapters"]=new JsonArray(new JsonObject{["id"]="legacy",["title"]="Existing section"}),["sections"]=new JsonArray(new JsonObject{["id"]="legacy.1",["chapter"]="legacy",["title"]="Existing subsection"})};
 var legacy=new Library(legacyCatalog,[],[]);Check(legacy.OrderedChapters.Single().S("title")=="Existing section"&&legacy.OrderedSections.Single().S("id")=="legacy.1","legacy catalog hierarchy remains compatible");
+Check(store.Read().Papers["U-new"].S("citationRole")=="","older papers start with an empty citation role");
+const string useInPaper="방법 절에서 변수 선택의 근거로 인용. 근거: 3쪽.";
+store.PatchPaper("U-new",new(){["citationRole"]=useInPaper});
+Check(new LibraryStore(root).Read().Papers["U-new"].S("citationRole")==useInPaper,"citation role survives restart");
+Check(store.History("U-new").First()["data"]?["patch"].S("citationRole")==useInPaper&&store.Read().Papers["U-new"].S("notes")=="Updated note","citation role has history and preserves reading notes");
+second.Restore(store.Backup());Check(second.Read().Papers["U-new"].S("citationRole")==useInPaper,"citation role is included in backup merge");
+second.PatchPaper("U-new",new(){["notes"]="Independent reading note"});store.PatchPaper("U-new",new(){["citationRole"]="논의 절에서 비교 근거로 사용"});store.Restore(second.Backup());
+Check(store.Read().Papers["U-new"].S("citationRole")=="논의 절에서 비교 근거로 사용"&&store.Read().Papers["U-new"].S("notes")=="Independent reading note","independent note and citation-role edits merge");
+store.PatchPaper("U-new",new(){["citationRole"]=""});second.Restore(store.Backup());Check(second.Read().Papers["U-new"].S("citationRole")=="","citation role can be cleared and synced");
+Check(store.Read().Papers["U-new"].A("imageNotes").Count == 0, "legacy paper has no image notes");
+var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3ioAAAAASUVORK5CYII=");
+var image = store.SaveNoteImage(png); image["caption"] = "Fig. 11 · 7쪽\n코어 전단변형률 비교";
+var otherImage = store.SaveNoteImage(png);
+Check(image.S("path") != otherImage.S("path") && File.ReadAllBytes(store.ResolveFile(image.S("path"))).SequenceEqual(png), "images stored intact with unique portable paths");
+store.PatchPaper("U-new", new() { ["imageNotes"] = new JsonArray(image.DeepClone(), otherImage.DeepClone()) });
+var restoredImages = new LibraryStore(root).Read().Papers["U-new"].A("imageNotes");
+Check(restoredImages.Count == 2 && restoredImages[0].S("caption") == image.S("caption"), "multiple images and multiline captions survive restart");
+second.Restore(store.Backup());
+Check(JsonNode.DeepEquals(second.Read().Papers["U-new"].A("imageNotes"), restoredImages), "image metadata and captions survive backup merge even before assets sync");
+second.PatchPaper("U-new", new() { ["notes"] = "Text stays independent of images" });
+var revised = (JsonArray)restoredImages.DeepClone(); revised[0]!["caption"] = "Updated caption";
+store.PatchPaper("U-new", new() { ["imageNotes"] = revised }); store.Restore(second.Backup());
+Check(store.Read().Papers["U-new"].A("imageNotes")[0].S("caption") == "Updated caption" && store.Read().Papers["U-new"].S("notes") == "Text stays independent of images", "image captions merge independently from reading notes");
+store.PatchPaper("U-new", new() { ["imageNotes"] = new JsonArray() });
+Check(new LibraryStore(root).Read().Papers["U-new"].A("imageNotes").Count == 0 && File.Exists(store.ResolveFile(image.S("path"))) && store.History("U-new").Any(e => e["data"]?["patch"]?["imageNotes"] is JsonArray a && a.Count == 2), "removing images persists and retains history assets");
+var invalidImage = image.Copy(); invalidImage["path"] = "paper_all/../../outside.png";
+bool invalidImageRejected = false; try { store.PatchPaper("U-new", new() { ["imageNotes"] = new JsonArray(invalidImage) }); } catch (InvalidDataException) { invalidImageRejected = true; }
+Check(invalidImageRejected, "image paths cannot escape managed assets");
+bool duplicateImageRejected = false; try { store.PatchPaper("U-new", new() { ["imageNotes"] = new JsonArray(image.DeepClone(), image.DeepClone()) }); } catch (InvalidDataException) { duplicateImageRejected = true; }
+Check(duplicateImageRejected, "duplicate image IDs rejected");
+bool badPngRejected = false; try { store.SaveNoteImage(new byte[] { 1, 2, 3 }); } catch (InvalidDataException) { badPngRejected = true; }
+Check(badPngRejected, "non-PNG image bytes rejected");
 Console.WriteLine($"{count} checks passed. Isolated fixtures: {root}");

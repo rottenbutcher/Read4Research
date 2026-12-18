@@ -15,10 +15,45 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Test and publish
+      - name: Verify release version
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
-        run: ./scripts/publish.ps1
+        run: |
+          $version=([xml](Get-Content src/Read4Research.Desktop/Read4Research.Desktop.csproj -Raw)).Project.PropertyGroup.Version
+          if($env:GITHUB_REF_NAME -ne "v$version"){throw "Tag must match project version v$version"}
+      - name: Test and package
+        shell: pwsh
+        run: ./scripts/package.ps1 -InstallCompiler
+      - name: Verify installer preserves reading data
+        shell: pwsh
+        run: ./scripts/test-installer.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: Read4Research-win-x64
-          path: artifacts/Read4Research-win-x64/
+          name: Read4Research-release
+          path: artifacts/release/
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Read4Research-release
+          path: release
+      - name: Publish Windows download
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          gh release create "$RELEASE_TAG" \
+            release/Read4Research-Setup-x64.exe \
+            release/Read4Research-win-x64.zip \
+            release/SHA256SUMS.txt \
+            --verify-tag --latest \
+            --title "Read4Research $RELEASE_TAG" \
+            --notes-file docs/RELEASE_NOTES.md

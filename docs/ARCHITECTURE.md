@@ -12,6 +12,10 @@ The app understands existing `paper.add`, `paper.patch`, `section.add` and `plac
 
 Paper files live beneath `paper_all` and records store relative paths. Import collisions receive an added suffix. Markdown images referenced within the source Markdown directory are copied into a unique `_md_assets/import-*` directory and linked relatively. Remote URLs and files outside that directory are not copied.
 
+## Image notes
+
+Image notes use a `paper.patch` field named `imageNotes`: an ordered array of `{id, path, caption}` records. PNG assets are written and flushed to unique pending files, then renamed under `paper_all/_note_images`. Assets are immutable and retained after removal to preserve note history. Paths are relative; JSON backups contain metadata, while the `paper_all` directory transports image bytes. Missing assets show a placeholder without losing captions. Concurrent changes to the same image-note list resolve as one field, consistently with the existing event store.
+
 ## Ordering
 
 Section membership rank is independent of the chosen display sort. Chronological modes place unknown years last. Importance sort uses core, normal, reference, then membership rank. Automatic sort modes survive a drop. Manual placement computes a rank before the target card or appends at the end. Shift-drop retains the source membership.

@@ -32,7 +32,7 @@ public sealed class MainWindow : Window
         timer.Tick += (_, _) => { if (!IsActive) return; Refresh(); }; timer.Start(); Closed += (_, _) => timer.Stop(); Render();
     }
     public void Refresh(bool force = false) { var next = Store.Read(); if (force || next.Revision != lib.Revision) { lib = next; Render(); } else lib = next; }
-    bool Match(JsonObject p) => query.Length == 0 || (p.S("title") + " " + p.S("author") + " " + p.S("contribution") + " " + p.S("notes")).Contains(query, StringComparison.OrdinalIgnoreCase);
+    bool Match(JsonObject p) => query.Length == 0 || (p.S("title") + " " + p.S("author") + " " + p.S("contribution") + " " + p.S("takeaway") + " " + p.S("citationRole") + " " + p.S("notes")).Contains(query, StringComparison.OrdinalIgnoreCase);
     void Nav(string label, Action action, bool selected = false) { var b = Ui.Button(label, action); b.HorizontalContentAlignment = HorizontalAlignment.Left; b.FontSize = 13; b.Padding = new Thickness(12, 8, 9, 8); b.Foreground = Ui.Color(selected ? "#007AFF" : "#424247"); b.Margin = new Thickness(0, 0, 0, 5); b.Background = Ui.Color(selected ? "#DCEBFF" : "#F0F0F3"); b.BorderThickness = new Thickness(0); sidebar.Children.Add(b); }
     void Render()
     {
